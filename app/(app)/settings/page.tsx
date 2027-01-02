@@ -5,11 +5,14 @@ import Link from "next/link";
 import {
   Activity,
   ArrowLeft,
+  Download,
   HardDrive,
   KeyRound,
   Lock,
   Trash2,
 } from "lucide-react";
+import { loadLocalConversations, clearLocalConversations } from "@/lib/storage/indexeddb";
+import { loadConversations } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AuroraGlow } from "@/components/effects/aurora-glow";
@@ -57,6 +60,69 @@ export default function SettingsPage() {
   );
   const [feedback, setFeedback] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = React.useState(false);
+
+  const downloadBlob = (content: string, filename: string, type: string) => {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExport = async (format: "json" | "md") => {
+    setError(null);
+    if (signedIn) {
+      window.location.href = `/api/export?format=${format}`;
+      return;
+    }
+    const idb = await loadLocalConversations();
+    const convos = idb.length > 0 ? idb : loadConversations();
+    if (format === "md") {
+      const md = convos
+        .map((c) => {
+          const turns = c.messages
+            .map((m) => `### ${m.role.toUpperCase()}\n\n${m.content}\n`)
+            .join("\n---\n\n");
+          return `# ${c.title}\n\n${turns}`;
+        })
+        .join("\n\n====================\n\n");
+      downloadBlob(md || "# No local chats yet\n", "zerosugarai-local-export.md", "text/markdown");
+    } else {
+      downloadBlob(
+        JSON.stringify({ exportedAt: new Date().toISOString(), conversations: convos }, null, 2),
+        "zerosugarai-local-export.json",
+        "application/json"
+      );
+    }
+    setFeedback(`Exported ${convos.length} local chat(s) as ${format.toUpperCase()}.`);
+  };
+
+  const handleDeleteAccount = async () => {
+    setError(null);
+    setFeedback(null);
+    if (!signedIn) {
+      await clearLocalConversations();
+      window.localStorage.removeItem("zerosugarai_conversations_v1");
+      window.localStorage.removeItem(LOCAL_BYOK_STORAGE);
+      setLocalKeys({});
+      setDeleteConfirm(false);
+      setFeedback("Cleared all local chats and browser BYOK keys.");
+      return;
+    }
+    const res = await fetch("/api/account", { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error ?? "Failed to delete account.");
+      return;
+    }
+    setSignedIn(false);
+    setDeleteConfirm(false);
+    setFeedback("Account deleted and signed out.");
+    await loadData();
+  };
 
   const loadData = React.useCallback(async () => {
     try {
@@ -337,6 +403,66 @@ export default function SettingsPage() {
               </button>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Data Export & Account Deletion */}
+      <section className="mt-6 rounded-2xl border border-border bg-card p-5">
+        <h2 className="text-sm font-semibold">Data &amp; Privacy Controls</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Download a copy of your chats anytime, or permanently delete your{" "}
+          {signedIn ? "account and cloud data" : "local browser chats & keys"}.
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleExport("json")}
+          >
+            <Download className="h-3.5 w-3.5" /> Export JSON
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleExport("md")}
+          >
+            <Download className="h-3.5 w-3.5" /> Export Markdown
+          </Button>
+
+          {!deleteConfirm ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="ml-auto"
+              onClick={() => setDeleteConfirm(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />{" "}
+              {signedIn ? "Delete Account" : "Clear Local Data"}
+            </Button>
+          ) : (
+            <div className="ml-auto flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setDeleteConfirm(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={handleDeleteAccount}
+              >
+                Confirm Delete
+              </Button>
+            </div>
+          )}
         </div>
       </section>
     </main>
