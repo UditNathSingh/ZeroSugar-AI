@@ -1,0 +1,21 @@
+name: Daily Maintenance
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # Runs daily at 03:00 UTC
+  workflow_dispatch:
+
+jobs:
+  keepalive-and-cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health (prevents Supabase 7-day pause)
+        if: ${{ vars.APP_URL != '' }}
+        run: |
+          curl -fsS "${{ vars.APP_URL }}/api/health"
+
+      - name: Trigger 7/30-day retention cleanup
+        if: ${{ vars.APP_URL != '' && secrets.CRON_SECRET != '' }}
+        run: |
+          curl -fsS -X POST "${{ vars.APP_URL }}/api/cron/cleanup" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
