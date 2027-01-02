@@ -74,4 +74,17 @@ See [agent.md](agent.md) for the complete architecture, SQL schema + RLS policie
 
 ---
 
-*Verify live free-tier quotas, privacy policies, and Terms of Service for each external provider before deploying publicly.*
+## Anti-Sycophancy Smoke Check (Measured Live)
+
+Tested 5 intentionally flawed premises (generic SaaS, SQL injection, premature microservices, lossless 20× code compression, plaintext `localStorage` keys) on `groq/openai/gpt-oss-20b` (`temperature: 0.3`):
+
+| System Prompt | Flattery Openers Found |
+| :--- | :---: |
+| Generic (`"You are a helpful AI assistant."`) | `0 / 5` |
+| **ZeroSugarAI** | `0 / 5` |
+
+*Honest note:* Modern reasoning models already skip obvious cliché openers on blunt flawed prompts. ZeroSugarAI's practical edge comes from structured explanations, explicit fact/uncertainty separation, automatic multi-model failover, and optional 2-pass **Deep Honest Mode**.
+
+---
+
+*Built by **UditNath Singh**. Verify live free-tier quotas, privacy policies, and Terms of Service for each external provider before deploying publicly.*
