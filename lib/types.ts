@@ -43,6 +43,7 @@ export interface Conversation {
   id: string;
   title: string;
   isPinned: boolean;
+  folderName?: string | null;
   activeSkills: SkillSlug[];
   modelMode: ModelMode;
   webSearchEnabled: boolean;
