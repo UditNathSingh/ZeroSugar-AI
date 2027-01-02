@@ -29,7 +29,7 @@ export const runtime = "nodejs";
 
 const DAILY_FREE_LIMIT = 20;
 const ANON_WINDOW_MS = 60_000;
-const ANON_LIMIT_PER_MIN = 8;
+const ANON_LIMIT_PER_MIN = 15;
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(12000),
