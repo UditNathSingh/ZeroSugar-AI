@@ -11,6 +11,19 @@ import {
   loadConversations,
   saveConversations,
 } from "@/lib/store";
+import {
+  loadLocalConversations,
+  loadLocalOnlyPreference,
+  saveLocalConversations,
+  saveLocalOnlyPreference,
+} from "@/lib/storage/indexeddb";
+import { createClient } from "@/lib/supabase/client";
+import {
+  deleteCloudConversation,
+  fetchCloudConversations,
+  upsertCloudConversation,
+  upsertCloudMessage,
+} from "@/lib/supabase/conversations";
 import { STARTER_PROMPTS } from "@/lib/skills/constants";
 import { generateId } from "@/lib/utils";
 import { Sidebar } from "@/components/sidebar/sidebar";
@@ -41,24 +54,57 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [localOnlyMode, setLocalOnlyMode] = React.useState(true);
+  const [userEmail, setUserEmail] = React.useState<string | null>(null);
 
   const abortRef = React.useRef<AbortController | null>(null);
   const bottomRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    const loaded = loadConversations();
-    setConversations(loaded);
-    if (initialChatId && loaded.some((c) => c.id === initialChatId)) {
-      setActiveId(initialChatId);
-    }
-    setHydrated(true);
+    let active = true;
+    (async () => {
+      const preferLocal = await loadLocalOnlyPreference();
+      if (!active) return;
+      setLocalOnlyMode(preferLocal);
+
+      const supabase = createClient();
+      let signedInEmail: string | null = null;
+      if (supabase) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        signedInEmail = user?.email ?? null;
+      }
+      if (!active) return;
+      setUserEmail(signedInEmail);
+
+      let loaded: Conversation[] = [];
+      if (signedInEmail && !preferLocal) {
+        loaded = await fetchCloudConversations();
+      } else {
+        const idbConvos = await loadLocalConversations();
+        loaded = idbConvos.length > 0 ? idbConvos : loadConversations();
+      }
+
+      if (!active) return;
+      setConversations(loaded);
+      if (initialChatId && loaded.some((c) => c.id === initialChatId)) {
+        setActiveId(initialChatId);
+      }
+      setHydrated(true);
+    })();
+    return () => {
+      active = false;
+    };
   }, [initialChatId]);
 
   React.useEffect(() => {
-    if (hydrated) {
+    if (!hydrated) return;
+    if (localOnlyMode || !userEmail) {
+      void saveLocalConversations(conversations);
       saveConversations(conversations);
     }
-  }, [conversations, hydrated]);
+  }, [conversations, hydrated, localOnlyMode, userEmail]);
 
   const activeConversation = React.useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
@@ -294,30 +340,32 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     let targetConvo = activeConversation;
     const parentId = thread.length > 0 ? thread[thread.length - 1].id : null;
 
-    if (!targetConvo) {
-      targetConvo = createConversation({
-        title: deriveChatTitle(text),
-        activeSkills: skills,
-        modelMode,
-        webSearchEnabled,
-        deepHonestMode: deepHonest,
-      });
-      setConversations((prev) => [targetConvo!, ...prev]);
-      setActiveId(targetConvo.id);
-    }
+      if (!targetConvo) {
+        targetConvo = createConversation({
+          title: deriveChatTitle(text),
+          activeSkills: skills,
+          modelMode,
+          webSearchEnabled,
+          deepHonestMode: deepHonest,
+        });
+        setConversations((prev) => [targetConvo!, ...prev]);
+        setActiveId(targetConvo.id);
+        if (userEmail && !localOnlyMode) void upsertCloudConversation(targetConvo);
+      }
 
-    const userMsg: Message = {
-      id: generateId(),
-      conversationId: targetConvo.id,
-      parentMessageId: parentId,
-      role: "user",
-      content: text,
-      createdAt: new Date().toISOString(),
-    };
+      const userMsg: Message = {
+        id: generateId(),
+        conversationId: targetConvo.id,
+        parentMessageId: parentId,
+        role: "user",
+        content: text,
+        createdAt: new Date().toISOString(),
+      };
 
-    const convoId = targetConvo.id;
-    const branchKey = parentId ?? "__root__";
-    setBranchSelection((prev) => ({ ...prev, [branchKey]: userMsg.id }));
+      const convoId = targetConvo.id;
+      const branchKey = parentId ?? "__root__";
+      setBranchSelection((prev) => ({ ...prev, [branchKey]: userMsg.id }));
+      if (userEmail && !localOnlyMode) void upsertCloudMessage(userMsg);
 
     setConversations((prev) =>
       prev.map((c) =>
@@ -414,6 +462,22 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     }
   };
 
+  const handleToggleLocalOnly = async (next: boolean) => {
+    setLocalOnlyMode(next);
+    await saveLocalOnlyPreference(next);
+    if (!next && userEmail) {
+      const cloud = await fetchCloudConversations();
+      if (cloud.length > 0) setConversations(cloud);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await fetch("/api/auth/signout", { method: "POST" });
+    setUserEmail(null);
+    setLocalOnlyMode(true);
+    await saveLocalOnlyPreference(true);
+  };
+
   const sidebarProps = {
     conversations: [...conversations].sort(
       (a, b) =>
@@ -422,6 +486,10 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     ),
     activeId,
     collapsed: sidebarCollapsed,
+    localOnlyMode,
+    userEmail,
+    onToggleLocalOnly: handleToggleLocalOnly,
+    onSignOut: handleSignOut,
     onToggleCollapse: () => setSidebarCollapsed((p) => !p),
     onNewChat: handleNewChat,
     onSelect: (id: string) => {
@@ -433,14 +501,25 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     onOpenSearch: () => setSearchOpen(true),
     onTogglePin: (id: string) =>
       setConversations((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, isPinned: !c.isPinned } : c))
+        prev.map((c) => {
+          if (c.id !== id) return c;
+          const updated = { ...c, isPinned: !c.isPinned };
+          if (userEmail && !localOnlyMode) void upsertCloudConversation(updated);
+          return updated;
+        })
       ),
     onRename: (id: string, title: string) =>
       setConversations((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, title } : c))
+        prev.map((c) => {
+          if (c.id !== id) return c;
+          const updated = { ...c, title };
+          if (userEmail && !localOnlyMode) void upsertCloudConversation(updated);
+          return updated;
+        })
       ),
     onDelete: (id: string) => {
       setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (userEmail && !localOnlyMode) void deleteCloudConversation(id);
       if (activeId === id) {
         setActiveId(null);
         setBranchSelection({});
