@@ -19,6 +19,29 @@ export default function LoginPage() {
   const [status, setStatus] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
+  const [oauthEnabled, setOauthEnabled] = React.useState<{
+    github: boolean;
+    google: boolean;
+  }>({ github: false, google: false });
+
+  React.useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return;
+    fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.external) {
+          setOauthEnabled({
+            github: Boolean(data.external.github),
+            google: Boolean(data.external.google),
+          });
+        }
+      })
+      .catch(() => {
+        // Leave OAuth buttons disabled on network failure
+      });
+  }, []);
 
   const handleOAuth = async (provider: "google" | "github") => {
     const supabase = createClient();
@@ -47,15 +70,22 @@ export default function LoginPage() {
           options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
         });
         if (otpError) throw otpError;
-        setStatus("Check your inbox for a magic sign-in link.");
+        setStatus("Check your inbox (and spam folder) for a magic sign-in link.");
       } else if (mode === "signup") {
-        const { error: signUpError } = await supabase.auth.signUp({
+        const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
         });
         if (signUpError) throw signUpError;
-        setStatus("Account created. Check your email to confirm your address.");
+        if (data.session) {
+          router.push("/chat");
+          router.refresh();
+          return;
+        }
+        setStatus(
+          "Account created! Check your email (and spam) to confirm. If no email arrives, disable 'Confirm email' in Supabase Auth settings."
+        );
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
@@ -66,7 +96,12 @@ export default function LoginPage() {
         router.refresh();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      const msg = err instanceof Error ? err.message : "Authentication failed.";
+      setError(
+        msg.toLowerCase().includes("rate limit")
+          ? "Email rate limit reached (Supabase free SMTP allows only a few emails/hour). Disable 'Confirm email' in Supabase Auth → Providers → Email for instant signup."
+          : msg
+      );
     } finally {
       setLoading(false);
     }
@@ -119,19 +154,30 @@ export default function LoginPage() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={!configured}
+              disabled={!configured || !oauthEnabled.github}
+              title={
+                oauthEnabled.github
+                  ? "Sign in with GitHub"
+                  : "Enable GitHub in Supabase → Auth → Providers"
+              }
               onClick={() => handleOAuth("github")}
             >
-              <Github className="h-3.5 w-3.5" /> GitHub
+              <Github className="h-3.5 w-3.5" />
+              {oauthEnabled.github ? "GitHub" : "GitHub (off)"}
             </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={!configured}
+              disabled={!configured || !oauthEnabled.google}
+              title={
+                oauthEnabled.google
+                  ? "Sign in with Google"
+                  : "Enable Google in Supabase → Auth → Providers"
+              }
               onClick={() => handleOAuth("google")}
             >
-              Google
+              {oauthEnabled.google ? "Google" : "Google (off)"}
             </Button>
           </div>
 
