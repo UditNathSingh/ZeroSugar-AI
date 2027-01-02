@@ -5,6 +5,7 @@ export interface ProviderConfig {
   name: string;
   baseUrl: string;
   defaultModel: string;
+  fallbackModels?: string[];
   getApiKey: () => string | undefined;
   extraHeaders?: Record<string, string>;
 }
@@ -18,6 +19,7 @@ export function getProviderConfigs(): ProviderConfig[] {
       name: "Groq",
       baseUrl: "https://api.groq.com/openai/v1/chat/completions",
       defaultModel: "openai/gpt-oss-120b",
+      fallbackModels: ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
       getApiKey: () => process.env.GROQ_API_KEY,
     },
     {
@@ -25,7 +27,8 @@ export function getProviderConfigs(): ProviderConfig[] {
       name: "Google Gemini",
       baseUrl:
         "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      defaultModel: "gemini-flash-latest",
+      defaultModel: "gemini-flash-lite-latest",
+      fallbackModels: ["gemini-flash-latest"],
       getApiKey: () => process.env.GEMINI_API_KEY,
     },
     {
