@@ -206,15 +206,16 @@ export async function POST(req: Request) {
       });
 
       const windowedHistory: WindowMessage[] = [
-        ...(input.history ?? []).map((m) => ({
+        ...(input.history ?? []).slice(-4).map((m) => ({
           role: m.role,
-          content: m.content.slice(0, 4000),
+          content: m.content.slice(0, 1800),
         })),
         { role: "user", content: input.prompt },
       ];
       const windowedMessages = buildWindowedMessages({
         systemPrompt,
         history: windowedHistory,
+        keepLast: 5,
       });
 
       // Deep Honest Mode: Two-Pass Draft -> Critique & Rewrite pipeline
@@ -263,7 +264,7 @@ export async function POST(req: Request) {
       const result = await routeChatCompletion({
         messages: windowedMessages,
         modelMode: input.modelMode,
-        maxTokens: 3072,
+        maxTokens: 2048,
         temperature: 0.4,
         signal: req.signal,
         byok,
