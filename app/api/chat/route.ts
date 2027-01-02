@@ -7,6 +7,14 @@ import {
 import { searchWeb } from "@/lib/search/web-search";
 import { runTwoPassCritique } from "@/lib/skills/two-pass";
 import {
+  buildWindowedMessages,
+  type WindowMessage,
+} from "@/lib/compression/sliding-window";
+import {
+  lookupSemanticCache,
+  storeSemanticCache,
+} from "@/lib/compression/semantic-cache";
+import {
   hasAnyConfiguredProvider,
   routeChatCompletion,
 } from "@/lib/llm/router";
@@ -128,11 +136,51 @@ export async function POST(req: Request) {
     try {
       const shouldSearch =
         input.webSearchEnabled || input.skills.includes("fact-checker");
+      const cacheKeySkill = input.skills.slice().sort().join(",") || "default";
+      const cacheEligible =
+        !shouldSearch && !input.deepHonestMode && !byok;
+
+      // 0-token semantic cache lookup for public standalone queries
+      if (cacheEligible) {
+        const cached = await lookupSemanticCache(input.prompt, cacheKeySkill);
+        if (cached) {
+          const chunks = cached.responseText.match(/.{1,32}(\s|$)|\S+/g) ?? [
+            cached.responseText,
+          ];
+          const stream = new ReadableStream({
+            start(controller) {
+              const send = (payload: unknown) =>
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+                );
+              send({ type: "meta", modelUsed: cached.modelUsed });
+              for (const chunk of chunks) {
+                send({ type: "delta", text: chunk });
+              }
+              send({ type: "done" });
+              controller.close();
+            },
+          });
+          return new Response(stream, {
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              Connection: "keep-alive",
+            },
+          });
+        }
+      }
+
       const webResults = shouldSearch ? await searchWeb(input.prompt) : [];
       const citations = webResults.length > 0 ? toCitations(webResults) : undefined;
       const systemPrompt = buildComposedSystemPrompt({
         skillSlugs: input.skills,
         webResults,
+      });
+
+      const windowedMessages = buildWindowedMessages({
+        systemPrompt,
+        history: [{ role: "user", content: input.prompt }] satisfies WindowMessage[],
       });
 
       // Deep Honest Mode: Two-Pass Draft -> Critique & Rewrite pipeline
@@ -179,10 +227,7 @@ export async function POST(req: Request) {
       }
 
       const result = await routeChatCompletion({
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: input.prompt },
-        ],
+        messages: windowedMessages,
         modelMode: input.modelMode,
         maxTokens: 2048,
         signal: req.signal,
@@ -204,16 +249,26 @@ export async function POST(req: Request) {
           });
 
           const reader = result.stream.getReader();
+          let fullResponse = "";
           try {
             while (true) {
               const { done, value } = await reader.read();
               if (done) break;
               if (req.signal.aborted) break;
+              fullResponse += value;
               send({ type: "delta", text: value });
             }
           } finally {
             send({ type: "done" });
             controller.close();
+            if (cacheEligible && !req.signal.aborted && fullResponse) {
+              void storeSemanticCache({
+                query: input.prompt,
+                responseText: fullResponse,
+                skillSlug: cacheKeySkill,
+                modelUsed: result.modelUsed,
+              });
+            }
           }
         },
       });
