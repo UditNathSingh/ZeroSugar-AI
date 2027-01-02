@@ -220,7 +220,14 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
       });
 
       if (!res.ok || !res.body) {
-        throw new Error(`HTTP ${res.status}`);
+        let serverError = `HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson.error) serverError = errJson.error;
+        } catch {
+          // Response body was not JSON
+        }
+        throw new Error(serverError);
       }
 
       const reader = res.body.getReader();
@@ -237,13 +244,20 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
         for (const evt of events) {
           const line = evt.trim();
           if (!line.startsWith("data:")) continue;
-          const payload = JSON.parse(line.slice(5).trim()) as {
+          const rawData = line.slice(5).trim();
+          if (!rawData) continue;
+          let payload: {
             type: "delta" | "meta" | "done";
             text?: string;
             modelUsed?: string;
             citations?: Message["citations"];
             critiqueNotes?: string;
           };
+          try {
+            payload = JSON.parse(rawData);
+          } catch {
+            continue;
+          }
 
           if (payload.type === "delta" && payload.text) {
             setConversations((prev) =>
@@ -285,6 +299,8 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
       }
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
+      const detail =
+        err instanceof Error && err.message ? err.message : "Network error.";
       setConversations((prev) =>
         prev.map((c) =>
           c.id === convoId
@@ -296,7 +312,9 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
                         ...m,
                         content: aborted
                           ? m.content || "_Generation stopped._"
-                          : "Failed to stream response. Retry when ready.",
+                          : m.content
+                            ? `${m.content}\n\n_Stream interrupted (${detail}). Click Regenerate to retry._`
+                            : `Could not get a response: ${detail}. Click the regenerate button below to retry.`,
                       }
                     : m
                 ),
