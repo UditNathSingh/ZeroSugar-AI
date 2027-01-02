@@ -22,11 +22,14 @@ import type { ProviderId } from "@/lib/llm/circuit-breaker";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptApiKey } from "@/lib/security/crypto";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { logger } from "@/lib/logger";
 
 export const runtime = "nodejs";
 
 const DAILY_FREE_LIMIT = 20;
+const ANON_WINDOW_MS = 60_000;
+const ANON_LIMIT_PER_MIN = 8;
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(12000),
@@ -34,10 +37,10 @@ const requestSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().max(12000),
+        content: z.string().max(4000),
       })
     )
-    .max(20)
+    .max(10)
     .optional(),
   skills: z
     .array(
@@ -122,21 +125,35 @@ export async function POST(req: Request) {
     }
   }
 
-  // Enforce atomic quota for signed-in users on the shared free pool
-  if (!byok && userId && supabase && hasAnyConfiguredProvider()) {
-    const { data: allowed, error: quotaErr } = await supabase.rpc(
-      "consume_quota",
-      { p_user_id: userId, p_daily_limit: DAILY_FREE_LIMIT }
-    );
-    if (quotaErr) {
-      logger.error("consume_quota_error", { userId });
-    } else if (allowed === false) {
-      return Response.json(
-        {
-          error: `Daily free limit reached (${DAILY_FREE_LIMIT}/day). Add a BYOK key in Settings for unlimited chat.`,
-        },
-        { status: 429 }
+  // Enforce quota for shared free pool (atomic DB RPC when signed in, per-IP when anonymous)
+  if (!byok && hasAnyConfiguredProvider()) {
+    if (userId && supabase) {
+      const { data: allowed, error: quotaErr } = await supabase.rpc(
+        "consume_quota",
+        { p_user_id: userId, p_daily_limit: DAILY_FREE_LIMIT }
       );
+      if (quotaErr) {
+        logger.error("consume_quota_error", { userId });
+      } else if (allowed === false) {
+        return Response.json(
+          {
+            error: `Daily free limit reached (${DAILY_FREE_LIMIT}/day). Add a BYOK key in Settings for unlimited chat.`,
+          },
+          { status: 429 }
+        );
+      }
+    } else {
+      const ip = getClientIp(req);
+      const rl = checkRateLimit(`chat:${ip}`, ANON_LIMIT_PER_MIN, ANON_WINDOW_MS);
+      if (!rl.allowed) {
+        return Response.json(
+          { error: `Rate limit exceeded. Retry in ${rl.retryAfterSeconds}s.` },
+          {
+            status: 429,
+            headers: { "Retry-After": String(rl.retryAfterSeconds) },
+          }
+        );
+      }
     }
   }
 
@@ -243,7 +260,8 @@ export async function POST(req: Request) {
       const result = await routeChatCompletion({
         messages: windowedMessages,
         modelMode: input.modelMode,
-        maxTokens: 2048,
+        maxTokens: 3072,
+        temperature: 0.2,
         signal: req.signal,
         byok,
       });
