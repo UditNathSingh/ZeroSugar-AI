@@ -7,6 +7,7 @@ import { ArrowLeft, Github, Mail, ShieldAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { DotPattern } from "@/components/effects/dot-pattern";
+import { AuroraGlow } from "@/components/effects/aurora-glow";
 import { Button } from "@/components/ui/button";
 
 export default function LoginPage() {
@@ -109,9 +110,10 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12 text-foreground">
+      <AuroraGlow />
       <DotPattern />
 
-      <div className="relative z-10 w-full max-w-sm">
+      <div className="relative z-10 w-full max-w-sm animate-pop-in">
         <Link
           href="/"
           className="mb-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
