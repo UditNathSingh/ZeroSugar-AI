@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { AuroraGlow } from "@/components/effects/aurora-glow";
+import { DotPattern } from "@/components/effects/dot-pattern";
 import { cn } from "@/lib/utils";
 
 type ProviderId = "groq" | "gemini" | "cerebras" | "openrouter" | "cloudflare";
@@ -145,7 +147,10 @@ export default function SettingsPage() {
   const usagePct = Math.min(100, Math.round((usedToday / dailyLimit) * 100));
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 text-foreground">
+    <div className="relative min-h-dvh bg-background">
+      <AuroraGlow />
+      <DotPattern />
+      <main className="relative z-10 mx-auto max-w-3xl px-4 py-10 text-foreground animate-message-in">
       <Link
         href="/chat"
         className="mb-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -335,5 +340,6 @@ export default function SettingsPage() {
         </div>
       </section>
     </main>
+    </div>
   );
 }
