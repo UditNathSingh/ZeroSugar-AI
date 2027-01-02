@@ -16,7 +16,7 @@ import type { Message } from "@/lib/types";
 import { MarkdownRenderer } from "@/components/chat/markdown-renderer";
 import { CritiqueBadge } from "@/components/chat/critique-badge";
 import { ErrorBoundary } from "@/components/chat/error-boundary";
-import { ShinyText } from "@/components/effects/shiny-text";
+import { ThinkingSpinner } from "@/components/effects/thinking-spinner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +57,7 @@ export function MessageBubble({
 
   if (message.role === "user") {
     return (
-      <div className="group flex flex-col items-end gap-1">
+      <div className="group flex flex-col items-end gap-1 animate-message-in">
         {editing ? (
           <div className="w-full max-w-[85%] rounded-2xl border border-border bg-card p-3">
             <textarea
@@ -155,10 +155,15 @@ export function MessageBubble({
   }
 
   return (
-    <div className="group flex items-start gap-3">
+    <div className="group flex items-start gap-3 animate-message-in">
       <div
         aria-hidden="true"
-        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-[11px] font-bold text-foreground"
+        className={cn(
+          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-card text-[11px] font-bold text-foreground transition-colors",
+          message.isStreaming
+            ? "border-[#D97757]/60 animate-avatar-glow"
+            : "border-border"
+        )}
       >
         0S
       </div>
@@ -169,13 +174,26 @@ export function MessageBubble({
           {message.modelUsed && (
             <span className="font-mono text-[10px]">{message.modelUsed}</span>
           )}
+          {message.isStreaming && message.content && (
+            <ThinkingSpinner compact className="ml-0.5" />
+          )}
         </div>
 
         <ErrorBoundary>
           {message.isStreaming && !message.content ? (
-            <ShinyText className="text-sm">Checking facts &amp; stripping fluff…</ShinyText>
+            <div className="py-1">
+              <ThinkingSpinner />
+            </div>
           ) : (
-            <MarkdownRenderer content={message.content} />
+            <div className="relative">
+              <MarkdownRenderer content={message.content} />
+              {message.isStreaming && (
+                <span
+                  aria-hidden="true"
+                  className="ml-1 inline-block h-3.5 w-1.5 rounded-[2px] bg-[#D97757] align-middle animate-caret-blink"
+                />
+              )}
+            </div>
           )}
         </ErrorBoundary>
 
