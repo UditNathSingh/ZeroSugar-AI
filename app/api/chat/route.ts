@@ -261,7 +261,7 @@ export async function POST(req: Request) {
         messages: windowedMessages,
         modelMode: input.modelMode,
         maxTokens: 3072,
-        temperature: 0.2,
+        temperature: 0.4,
         signal: req.signal,
         byok,
       });
