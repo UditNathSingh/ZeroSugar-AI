@@ -17,7 +17,7 @@ export function getProviderConfigs(): ProviderConfig[] {
       id: "groq",
       name: "Groq",
       baseUrl: "https://api.groq.com/openai/v1/chat/completions",
-      defaultModel: "llama-3.3-70b-versatile",
+      defaultModel: "openai/gpt-oss-120b",
       getApiKey: () => process.env.GROQ_API_KEY,
     },
     {
@@ -25,7 +25,7 @@ export function getProviderConfigs(): ProviderConfig[] {
       name: "Google Gemini",
       baseUrl:
         "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      defaultModel: "gemini-2.0-flash",
+      defaultModel: "gemini-flash-latest",
       getApiKey: () => process.env.GEMINI_API_KEY,
     },
     {
