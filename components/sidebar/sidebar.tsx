@@ -161,7 +161,9 @@ export function Sidebar({
       </nav>
 
       <div className="space-y-2 border-t border-border p-2.5">
-        <LocalModeToggle enabled={localOnlyMode} onToggle={onToggleLocalOnly} />
+        {userEmail && (
+          <LocalModeToggle enabled={localOnlyMode} onToggle={onToggleLocalOnly} />
+        )}
 
         <div className="flex items-center justify-between px-1">
           <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -173,7 +175,11 @@ export function Sidebar({
                 {userEmail ?? "Guest Mode"}
               </p>
               <p className="text-[10px] text-muted-foreground">
-                {localOnlyMode ? "IndexedDB (0B server)" : userEmail ? "Supabase Sync" : "Local Fallback"}
+                {!userEmail
+                  ? "Chats not saved"
+                  : localOnlyMode
+                    ? "IndexedDB (0B server)"
+                    : "Cloud Sync ON"}
               </p>
             </div>
           </div>
