@@ -106,16 +106,29 @@ async function fetchProviderStream(params: {
   const decoder = new TextDecoder();
 
   return new ReadableStream<string>({
-    async pull(streamController) {
+    async start(streamController) {
+      let buffer = "";
       try {
-        let buffer = "";
         while (true) {
           const { done, value } = await reader.read();
           if (done) {
-            params.signal?.removeEventListener("abort", onOuterAbort);
-            streamController.close();
-            return;
+            if (buffer.trim().startsWith("data:")) {
+              const tail = buffer.trim().slice(5).trim();
+              if (tail && tail !== "[DONE]") {
+                try {
+                  const json = JSON.parse(tail) as {
+                    choices?: { delta?: { content?: string } }[];
+                  };
+                  const delta = json.choices?.[0]?.delta?.content;
+                  if (delta) streamController.enqueue(delta);
+                } catch {
+                  // Ignore trailing partial SSE frame
+                }
+              }
+            }
+            break;
           }
+
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
@@ -132,16 +145,21 @@ async function fetchProviderStream(params: {
               const delta = json.choices?.[0]?.delta?.content;
               if (delta) {
                 streamController.enqueue(delta);
-                return;
               }
             } catch {
               // Ignore malformed partial SSE frame
             }
           }
         }
+        streamController.close();
       } catch (e) {
+        if (!params.signal?.aborted) {
+          streamController.error(e);
+        } else {
+          streamController.close();
+        }
+      } finally {
         params.signal?.removeEventListener("abort", onOuterAbort);
-        streamController.error(e);
       }
     },
     cancel() {
