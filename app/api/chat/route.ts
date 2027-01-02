@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { buildMockReply } from "@/lib/mock-stream";
 import {
-  BASE_SYSTEM_PROMPT,
-  PREBUILT_SKILLS,
-} from "@/lib/skills/constants";
+  buildComposedSystemPrompt,
+  toCitations,
+} from "@/lib/skills/system-prompts";
+import { searchWeb } from "@/lib/search/web-search";
+import { runTwoPassCritique } from "@/lib/skills/two-pass";
 import {
   hasAnyConfiguredProvider,
   routeChatCompletion,
@@ -40,15 +42,6 @@ const requestSchema = z.object({
     .optional(),
   byokKey: z.string().trim().min(10).max(500).optional(),
 });
-
-function buildSystemPrompt(skills: string[]): string {
-  const skillBlocks = PREBUILT_SKILLS.filter((s) => skills.includes(s.slug))
-    .map((s) => `[${s.name}]: ${s.systemPrompt}`)
-    .join("\n");
-  return skillBlocks
-    ? `${BASE_SYSTEM_PROMPT}\n\nActive Skills:\n${skillBlocks}`
-    : BASE_SYSTEM_PROMPT;
-}
 
 export async function POST(req: Request) {
   let parsed;
@@ -133,7 +126,58 @@ export async function POST(req: Request) {
   // Live multi-provider routing if keys are configured (or BYOK provided)
   if (byok || hasAnyConfiguredProvider()) {
     try {
-      const systemPrompt = buildSystemPrompt(input.skills);
+      const shouldSearch =
+        input.webSearchEnabled || input.skills.includes("fact-checker");
+      const webResults = shouldSearch ? await searchWeb(input.prompt) : [];
+      const citations = webResults.length > 0 ? toCitations(webResults) : undefined;
+      const systemPrompt = buildComposedSystemPrompt({
+        skillSlugs: input.skills,
+        webResults,
+      });
+
+      // Deep Honest Mode: Two-Pass Draft -> Critique & Rewrite pipeline
+      if (input.deepHonestMode) {
+        const twoPass = await runTwoPassCritique({
+          systemPrompt,
+          userPrompt: input.prompt,
+          signal: req.signal,
+          byok,
+        });
+        const chunks = twoPass.answer.match(/.{1,16}(\s|$)|\S+/g) ?? [
+          twoPass.answer,
+        ];
+
+        const stream = new ReadableStream({
+          async start(controller) {
+            const send = (payload: unknown) => {
+              controller.enqueue(
+                encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+              );
+            };
+            send({
+              type: "meta",
+              modelUsed: twoPass.modelUsed,
+              citations,
+              critiqueNotes: twoPass.critiqueNotes,
+            });
+            for (const chunk of chunks) {
+              if (req.signal.aborted) break;
+              send({ type: "delta", text: chunk });
+            }
+            send({ type: "done" });
+            controller.close();
+          },
+        });
+
+        return new Response(stream, {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+          },
+        });
+      }
+
       const result = await routeChatCompletion({
         messages: [
           { role: "system", content: systemPrompt },
@@ -156,6 +200,7 @@ export async function POST(req: Request) {
           send({
             type: "meta",
             modelUsed: result.modelUsed,
+            citations,
           });
 
           const reader = result.stream.getReader();
