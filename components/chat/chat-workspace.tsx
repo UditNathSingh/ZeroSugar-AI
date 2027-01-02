@@ -8,8 +8,6 @@ import {
   buildActiveThread,
   createConversation,
   deriveChatTitle,
-  loadConversations,
-  saveConversations,
 } from "@/lib/store";
 import {
   loadLocalConversations,
@@ -55,7 +53,7 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
-  const [localOnlyMode, setLocalOnlyMode] = React.useState(true);
+  const [localOnlyMode, setLocalOnlyMode] = React.useState(false);
   const [userEmail, setUserEmail] = React.useState<string | null>(null);
 
   const abortRef = React.useRef<AbortController | null>(null);
@@ -64,10 +62,6 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
   React.useEffect(() => {
     let active = true;
     (async () => {
-      const preferLocal = await loadLocalOnlyPreference();
-      if (!active) return;
-      setLocalOnlyMode(preferLocal);
-
       const supabase = createClient();
       let signedInEmail: string | null = null;
       if (supabase) {
@@ -79,18 +73,23 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
       if (!active) return;
       setUserEmail(signedInEmail);
 
-      let loaded: Conversation[] = [];
-      if (signedInEmail && !preferLocal) {
-        loaded = await fetchCloudConversations();
+      if (signedInEmail) {
+        const preferLocal = await loadLocalOnlyPreference();
+        if (!active) return;
+        // Default signed-in users to cloud sync unless they explicitly enabled Local-Only
+        setLocalOnlyMode(preferLocal);
+        const loaded = preferLocal
+          ? await loadLocalConversations()
+          : await fetchCloudConversations();
+        if (!active) return;
+        setConversations(loaded);
+        if (initialChatId && loaded.some((c) => c.id === initialChatId)) {
+          setActiveId(initialChatId);
+        }
       } else {
-        const idbConvos = await loadLocalConversations();
-        loaded = idbConvos.length > 0 ? idbConvos : loadConversations();
-      }
-
-      if (!active) return;
-      setConversations(loaded);
-      if (initialChatId && loaded.some((c) => c.id === initialChatId)) {
-        setActiveId(initialChatId);
+        // Guests: never load or persist chat history across reloads
+        setLocalOnlyMode(false);
+        setConversations([]);
       }
       setHydrated(true);
     })();
@@ -100,10 +99,9 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
   }, [initialChatId]);
 
   React.useEffect(() => {
-    if (!hydrated) return;
-    if (localOnlyMode || !userEmail) {
+    if (!hydrated || !userEmail) return;
+    if (localOnlyMode) {
       void saveLocalConversations(conversations);
-      saveConversations(conversations);
     }
   }, [conversations, hydrated, localOnlyMode, userEmail]);
 
@@ -258,6 +256,10 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let assistantContent = "";
+      let assistantModelUsed: string | undefined;
+      let assistantCitations: Message["citations"] | undefined;
+      let assistantCritiqueNotes: string | undefined;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -285,6 +287,7 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
           }
 
           if (payload.type === "delta" && payload.text) {
+            assistantContent += payload.text;
             setConversations((prev) =>
               prev.map((c) =>
                 c.id === convoId
@@ -300,6 +303,9 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
               )
             );
           } else if (payload.type === "meta") {
+            assistantModelUsed = payload.modelUsed;
+            assistantCitations = payload.citations;
+            assistantCritiqueNotes = payload.critiqueNotes;
             setConversations((prev) =>
               prev.map((c) =>
                 c.id === convoId
@@ -321,6 +327,17 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
             );
           }
         }
+      }
+
+      if (userEmail && !localOnlyMode && assistantContent.trim()) {
+        void upsertCloudMessage({
+          ...assistantMsg,
+          content: assistantContent,
+          modelUsed: assistantModelUsed,
+          citations: assistantCitations,
+          critiqueNotes: assistantCritiqueNotes,
+          isStreaming: false,
+        });
       }
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
@@ -523,8 +540,10 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
   const handleSignOut = async () => {
     await fetch("/api/auth/signout", { method: "POST" });
     setUserEmail(null);
-    setLocalOnlyMode(true);
-    await saveLocalOnlyPreference(true);
+    setLocalOnlyMode(false);
+    setConversations([]);
+    setActiveId(null);
+    setBranchSelection({});
   };
 
   const sidebarProps = {
