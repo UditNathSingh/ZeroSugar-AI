@@ -3,6 +3,7 @@
 import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeSanitize from "rehype-sanitize";
 import { Check, Copy } from "lucide-react";
@@ -83,11 +84,32 @@ function CodeBlock({
   );
 }
 
+/**
+ * Converts standard LaTeX delimiters \(...\) and \[...\] emitted by LLMs
+ * into $...$ and $$...$$ for remark-math without touching fenced code blocks.
+ */
+function normalizeLatexDelimiters(markdown: string): string {
+  return markdown
+    .split(/(```[\s\S]*?```)/g)
+    .map((part) => {
+      if (part.startsWith("```")) return part;
+      return part
+        .replace(/\\\[([\s\S]*?)\\\]/g, (_, expr: string) => `$$\n${expr.trim()}\n$$`)
+        .replace(/\\\(([\s\S]*?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+    })
+    .join("");
+}
+
 export function MarkdownRenderer({ content }: { content: string }) {
+  const normalizedContent = React.useMemo(
+    () => normalizeLatexDelimiters(content),
+    [content]
+  );
+
   return (
     <div className="space-y-3 text-sm leading-7 text-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-truth/50 [&_blockquote]:pl-3.5 [&_blockquote]:text-muted-foreground [&_h3]:pt-2 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_a]:underline [&_a]:decoration-truth/60 [&_a]:underline-offset-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-secondary [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeSanitize, rehypeKatex]}
         components={{
           code({ className, children, ...props }) {
@@ -120,7 +142,7 @@ export function MarkdownRenderer({ content }: { content: string }) {
           },
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );
