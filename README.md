@@ -2,6 +2,8 @@
 
 > *"Free AI Chat That Tells You the Truth — No Sugarcoating, No Fluff."*
 
+**Live App:** https://zerosugarai.vercel.app
+
 **ZeroSugarAI** is a \$0/month, truth-first AI chat platform designed for **1,000 Monthly Active Users (MAU)**. It eliminates AI sycophancy (flattery, fake encouragement, and empty hedging) through anti-sycophancy system prompts, switchable skills, live web grounding, and an optional two-pass self-critique mode.
 
 ---
