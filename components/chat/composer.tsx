@@ -68,7 +68,7 @@ export function Composer({
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-1">
       {skillsOpen && (
-        <div className="mb-2 rounded-xl border border-border/80 bg-card/90 p-2 backdrop-blur-sm">
+        <div className="mb-2 rounded-xl border border-border/80 bg-card/90 p-2 backdrop-blur-sm animate-message-in">
           <SkillChips activeSkills={activeSkills} onToggle={onToggleSkill} />
         </div>
       )}
