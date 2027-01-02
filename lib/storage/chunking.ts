@@ -1,4 +1,6 @@
-import { escapeXmlTag } from "@/lib/skills/system-prompts";
+function escapeXmlTag(input: string): string {
+  return input.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 /**
  * Splits extracted PDF/document text into ~500-token segments (~2,000 chars)
