@@ -200,12 +200,18 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     );
 
     try {
+      const priorHistory = (activeConversation?.messages ?? [])
+        .filter((m) => (m.role === "user" || m.role === "assistant") && m.id !== parentUserMsg.id && !m.isStreaming)
+        .slice(-6)
+        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
           prompt: parentUserMsg.content,
+          history: priorHistory,
           skills: opts.skills,
           modelMode: opts.modelMode,
           webSearchEnabled: opts.webSearchEnabled,
@@ -587,7 +593,7 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
 
           <Badge variant="truth">
             <Sparkles className="h-3 w-3" />
-            Truth-First • Phase 1 UI
+            Truth-First
           </Badge>
         </header>
 
