@@ -11,11 +11,20 @@ jobs:
     steps:
       - name: Ping /api/health (prevents Supabase 7-day pause)
         if: ${{ vars.APP_URL != '' }}
+        env:
+          APP_URL: ${{ vars.APP_URL }}
         run: |
-          curl -fsS "${{ vars.APP_URL }}/api/health"
+          curl -fsS "${APP_URL}/api/health"
 
       - name: Trigger 7/30-day retention cleanup
-        if: ${{ vars.APP_URL != '' && secrets.CRON_SECRET != '' }}
+        if: ${{ vars.APP_URL != '' }}
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS -X POST "${{ vars.APP_URL }}/api/cron/cleanup" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          if [ -n "$CRON_SECRET" ]; then
+            curl -fsS -X POST "${APP_URL}/api/cron/cleanup" \
+              -H "Authorization: Bearer ${CRON_SECRET}"
+          else
+            echo "CRON_SECRET not set yet; skipping cleanup."
+          fi
