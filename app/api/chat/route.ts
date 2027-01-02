@@ -30,6 +30,15 @@ const DAILY_FREE_LIMIT = 20;
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(12000),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(12000),
+      })
+    )
+    .max(20)
+    .optional(),
   skills: z
     .array(
       z.enum([
@@ -137,8 +146,9 @@ export async function POST(req: Request) {
       const shouldSearch =
         input.webSearchEnabled || input.skills.includes("fact-checker");
       const cacheKeySkill = input.skills.slice().sort().join(",") || "default";
+      const hasHistory = Boolean(input.history && input.history.length > 0);
       const cacheEligible =
-        !shouldSearch && !input.deepHonestMode && !byok;
+        !shouldSearch && !input.deepHonestMode && !byok && !hasHistory;
 
       // 0-token semantic cache lookup for public standalone queries
       if (cacheEligible) {
@@ -178,9 +188,13 @@ export async function POST(req: Request) {
         webResults,
       });
 
+      const windowedHistory: WindowMessage[] = [
+        ...(input.history ?? []),
+        { role: "user", content: input.prompt },
+      ];
       const windowedMessages = buildWindowedMessages({
         systemPrompt,
-        history: [{ role: "user", content: input.prompt }] satisfies WindowMessage[],
+        history: windowedHistory,
       });
 
       // Deep Honest Mode: Two-Pass Draft -> Critique & Rewrite pipeline
