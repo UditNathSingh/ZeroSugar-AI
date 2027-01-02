@@ -38,9 +38,9 @@ export async function loadLocalOnlyPreference(): Promise<boolean> {
   if (typeof window === "undefined") return false;
   try {
     const stored = await get<boolean>(IDB_LOCAL_MODE_KEY);
-    return stored ?? true;
+    return stored ?? false;
   } catch {
-    return true;
+    return false;
   }
 }
 
