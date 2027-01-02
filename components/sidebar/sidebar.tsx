@@ -75,9 +75,9 @@ export function Sidebar({
       <div className="flex items-center justify-between px-3 py-3">
         <Link
           href="/"
-          className="flex items-center gap-2 text-sm font-semibold tracking-tight"
+          className="group flex items-center gap-2 text-sm font-semibold tracking-tight"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground text-[11px] font-bold text-background">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-foreground text-[11px] font-bold text-background transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
             0S
           </span>
           <span>ZeroSugarAI</span>
@@ -236,6 +236,10 @@ export function Sidebar({
             <span>Privacy</span>
           </Link>
         </div>
+
+        <p className="px-2 text-[10px] text-muted-foreground/75">
+          Made by <span className="font-medium text-foreground">UditNath Singh</span>
+        </p>
       </div>
     </aside>
   );
