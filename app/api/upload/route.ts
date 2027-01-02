@@ -62,14 +62,24 @@ export async function POST(req: Request) {
     typeof extractedTextRaw === "string" ? extractedTextRaw.slice(0, 100_000) : null;
   const ragChunks = extractedText ? chunkTextForRag(extractedText) : [];
 
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let conversationId: string | null = null;
+  if (typeof conversationIdRaw === "string" && conversationIdRaw.trim()) {
+    if (!UUID_RE.test(conversationIdRaw.trim())) {
+      return Response.json(
+        { error: "Invalid conversationId format." },
+        { status: 400 }
+      );
+    }
+    conversationId = conversationIdRaw.trim();
+  }
+
   const { data: record, error } = await supabase
     .from("attachments")
     .insert({
       user_id: user.id,
-      conversation_id:
-        typeof conversationIdRaw === "string" && conversationIdRaw
-          ? conversationIdRaw
-          : null,
+      conversation_id: conversationId,
       file_name: file.name.slice(0, 200),
       r2_object_key: r2ObjectKey,
       mime_type: check.mimeType,
