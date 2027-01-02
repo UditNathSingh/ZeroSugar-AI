@@ -1,9 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUp, Globe, ShieldCheck, Square } from "lucide-react";
+import {
+  ArrowUp,
+  Globe,
+  ShieldCheck,
+  SlidersHorizontal,
+  Square,
+} from "lucide-react";
 import type { ModelMode, SkillSlug } from "@/lib/types";
-import { HONEST_PLACEHOLDERS } from "@/lib/skills/constants";
 import { SkillChips } from "@/components/chat/skill-chips";
 import { ModelPicker } from "@/components/chat/model-picker";
 import { BorderBeam } from "@/components/effects/border-beam";
@@ -42,14 +47,7 @@ export function Composer({
   onToggleDeepHonest,
 }: ComposerProps) {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const [placeholderIndex, setPlaceholderIndex] = React.useState(0);
-
-  React.useEffect(() => {
-    const id = window.setInterval(() => {
-      setPlaceholderIndex((prev) => (prev + 1) % HONEST_PLACEHOLDERS.length);
-    }, 4500);
-    return () => window.clearInterval(id);
-  }, []);
+  const [skillsOpen, setSkillsOpen] = React.useState(false);
 
   React.useEffect(() => {
     const el = textareaRef.current;
@@ -68,12 +66,14 @@ export function Composer({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2">
-      <div className="mb-2">
-        <SkillChips activeSkills={activeSkills} onToggle={onToggleSkill} />
-      </div>
+    <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-1">
+      {skillsOpen && (
+        <div className="mb-2 rounded-xl border border-border/80 bg-card/90 p-2 backdrop-blur-sm">
+          <SkillChips activeSkills={activeSkills} onToggle={onToggleSkill} />
+        </div>
+      )}
 
-      <div className="relative rounded-2xl border border-border bg-card shadow-sm transition-shadow focus-within:ring-1 focus-within:ring-ring/40">
+      <div className="relative rounded-3xl border border-border bg-card shadow-sm transition-shadow focus-within:border-foreground/25 focus-within:ring-1 focus-within:ring-ring/20">
         <BorderBeam active={deepHonestMode} />
 
         <textarea
@@ -83,14 +83,36 @@ export function Composer({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
           maxLength={12000}
-          placeholder={HONEST_PLACEHOLDERS[placeholderIndex]}
+          placeholder="Message ZeroSugarAI…"
           aria-label="Message ZeroSugarAI"
-          className="max-h-[180px] min-h-[52px] w-full resize-none bg-transparent px-4 pt-3.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+          className="max-h-[180px] min-h-[48px] w-full resize-none bg-transparent px-5 pt-3.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <ModelPicker value={modelMode} onChange={onChangeModelMode} />
+
+            <button
+              type="button"
+              aria-expanded={skillsOpen}
+              onClick={() => setSkillsOpen((prev) => !prev)}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                skillsOpen || activeSkills.length > 0
+                  ? "border-truth/50 bg-truth/15 text-foreground"
+                  : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <SlidersHorizontal
+                className={cn(
+                  "h-3 w-3",
+                  activeSkills.length > 0 && "text-truth"
+                )}
+              />
+              <span>
+                Skills{activeSkills.length > 0 ? ` (${activeSkills.length})` : ""}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -103,8 +125,10 @@ export function Composer({
                   : "border-border bg-secondary/40 text-muted-foreground hover:text-foreground"
               )}
             >
-              <Globe className={cn("h-3 w-3", webSearchEnabled && "text-truth")} />
-              <span>Web Search</span>
+              <Globe
+                className={cn("h-3 w-3", webSearchEnabled && "text-truth")}
+              />
+              <span className="hidden sm:inline">Search</span>
             </button>
 
             <button
@@ -119,7 +143,7 @@ export function Composer({
               )}
             >
               <ShieldCheck className="h-3 w-3" />
-              <span>Deep Honest</span>
+              <span className="hidden sm:inline">Deep Honest</span>
             </button>
           </div>
 
@@ -156,9 +180,8 @@ export function Composer({
         </div>
       </div>
 
-      <p className="mt-2 text-center text-[11px] text-muted-foreground">
-        Don&apos;t paste passwords or secrets on free tiers • Files auto-delete in
-        7 days • Chats in 30 days
+      <p className="mt-1.5 text-center text-[10px] text-muted-foreground/80">
+        Avoid pasting secrets • Files delete in 7d • Chats in 30d
       </p>
     </div>
   );
