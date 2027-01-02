@@ -1,7 +1,22 @@
 import { z } from "zod";
 import { buildMockReply } from "@/lib/mock-stream";
+import {
+  BASE_SYSTEM_PROMPT,
+  PREBUILT_SKILLS,
+} from "@/lib/skills/constants";
+import {
+  hasAnyConfiguredProvider,
+  routeChatCompletion,
+} from "@/lib/llm/router";
+import type { ProviderId } from "@/lib/llm/circuit-breaker";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { decryptApiKey } from "@/lib/security/crypto";
+import { logger } from "@/lib/logger";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
+
+const DAILY_FREE_LIMIT = 20;
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(1).max(12000),
@@ -20,7 +35,20 @@ const requestSchema = z.object({
   modelMode: z.enum(["auto", "fast", "long-context", "byok"]).default("auto"),
   webSearchEnabled: z.boolean().default(false),
   deepHonestMode: z.boolean().default(false),
+  byokProvider: z
+    .enum(["groq", "gemini", "cerebras", "openrouter", "cloudflare"])
+    .optional(),
+  byokKey: z.string().trim().min(10).max(500).optional(),
 });
+
+function buildSystemPrompt(skills: string[]): string {
+  const skillBlocks = PREBUILT_SKILLS.filter((s) => skills.includes(s.slug))
+    .map((s) => `[${s.name}]: ${s.systemPrompt}`)
+    .join("\n");
+  return skillBlocks
+    ? `${BASE_SYSTEM_PROMPT}\n\nActive Skills:\n${skillBlocks}`
+    : BASE_SYSTEM_PROMPT;
+}
 
 export async function POST(req: Request) {
   let parsed;
@@ -38,14 +66,137 @@ export async function POST(req: Request) {
     );
   }
 
-  const reply = buildMockReply(parsed.data);
+  const input = parsed.data;
   const encoder = new TextEncoder();
+
+  // Resolve BYOK override (inline browser-only key OR encrypted server-stored key)
+  let byok: { provider: ProviderId; apiKey: string } | undefined;
+  if (input.byokProvider && input.byokKey) {
+    byok = { provider: input.byokProvider, apiKey: input.byokKey };
+  }
+
+  // Check Supabase auth & atomic daily quota when using shared free pool
+  const supabase = await createClient();
+  let userId: string | null = null;
+  if (supabase) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id ?? null;
+  }
+
+  if (!byok && input.modelMode === "byok" && userId) {
+    const admin = createAdminClient();
+    if (admin) {
+      const { data: keyRow } = await admin
+        .from("user_api_keys")
+        .select("provider, encrypted_key, iv, auth_tag")
+        .eq("user_id", userId)
+        .limit(1)
+        .maybeSingle();
+
+      if (keyRow) {
+        try {
+          byok = {
+            provider: keyRow.provider as ProviderId,
+            apiKey: decryptApiKey({
+              encryptedKey: keyRow.encrypted_key,
+              iv: keyRow.iv,
+              authTag: keyRow.auth_tag,
+            }),
+          };
+        } catch {
+          logger.error("byok_decrypt_failed", { userId });
+        }
+      }
+    }
+  }
+
+  // Enforce atomic quota for signed-in users on the shared free pool
+  if (!byok && userId && supabase && hasAnyConfiguredProvider()) {
+    const { data: allowed, error: quotaErr } = await supabase.rpc(
+      "consume_quota",
+      { p_user_id: userId, p_daily_limit: DAILY_FREE_LIMIT }
+    );
+    if (quotaErr) {
+      logger.error("consume_quota_error", { userId });
+    } else if (allowed === false) {
+      return Response.json(
+        {
+          error: `Daily free limit reached (${DAILY_FREE_LIMIT}/day). Add a BYOK key in Settings for unlimited chat.`,
+        },
+        { status: 429 }
+      );
+    }
+  }
+
+  // Live multi-provider routing if keys are configured (or BYOK provided)
+  if (byok || hasAnyConfiguredProvider()) {
+    try {
+      const systemPrompt = buildSystemPrompt(input.skills);
+      const result = await routeChatCompletion({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: input.prompt },
+        ],
+        modelMode: input.modelMode,
+        maxTokens: 2048,
+        signal: req.signal,
+        byok,
+      });
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (payload: unknown) => {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+            );
+          };
+
+          send({
+            type: "meta",
+            modelUsed: result.modelUsed,
+          });
+
+          const reader = result.stream.getReader();
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (req.signal.aborted) break;
+              send({ type: "delta", text: value });
+            }
+          } finally {
+            send({ type: "done" });
+            controller.close();
+          }
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        },
+      });
+    } catch (err) {
+      logger.warn("llm_route_fallback_to_mock", {
+        message: err instanceof Error ? err.message : "unknown",
+      });
+    }
+  }
+
+  // Graceful fallback to Phase 1 mock stream when no LLM API keys are set yet
+  const reply = buildMockReply(input);
   const chunks = reply.text.match(/.{1,14}(\s|$)|\S+/g) ?? [reply.text];
 
   const stream = new ReadableStream({
     async start(controller) {
       const send = (payload: unknown) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+        );
       };
 
       send({
