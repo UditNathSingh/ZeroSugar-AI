@@ -60,15 +60,18 @@ export default function LandingPage() {
         </div>
 
         <div className="mt-16 grid w-full gap-4 text-left sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm">
-            <Flame className="h-4 w-4 text-truth" />
+          <div className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 animate-message-in">
+            <Flame className="h-4 w-4 text-[#D97757]" />
             <h2 className="mt-3 text-sm font-semibold">Zero Flattery</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               System prompts ban empty encouragement and force direct answers
               with concrete failure points first.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm">
+          <div
+            style={{ animationDelay: "70ms" }}
+            className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 animate-message-in"
+          >
             <ShieldCheck className="h-4 w-4 text-truth" />
             <h2 className="mt-3 text-sm font-semibold">Deep Honest Mode</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -76,7 +79,10 @@ export default function LandingPage() {
               collapsible &ldquo;What Pass 2 Fixed&rdquo; badge.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm">
+          <div
+            style={{ animationDelay: "140ms" }}
+            className="rounded-xl border border-border bg-card/80 p-5 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 animate-message-in"
+          >
             <Zap className="h-4 w-4 text-truth" />
             <h2 className="mt-3 text-sm font-semibold">\$0/mo Stack</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
