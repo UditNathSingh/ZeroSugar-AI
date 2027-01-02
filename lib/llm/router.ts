@@ -35,7 +35,7 @@ export interface StreamResult {
   stream: ReadableStream<string>;
 }
 
-const TTFT_TIMEOUT_MS = 12_000;
+const TTFT_TIMEOUT_MS = 20_000;
 
 function getPriorityOrder(modelMode: ModelMode): ProviderId[] {
   switch (modelMode) {
