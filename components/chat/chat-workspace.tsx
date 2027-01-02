@@ -216,19 +216,33 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
           content: m.content.slice(0, 4000),
         }));
 
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          prompt: parentUserMsg.content,
-          history: priorHistory,
-          skills: opts.skills,
-          modelMode: opts.modelMode,
-          webSearchEnabled: opts.webSearchEnabled,
-          deepHonestMode: opts.deepHonestMode,
-        }),
-      });
+      const doChatFetch = async () =>
+        fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            prompt: parentUserMsg.content,
+            history: priorHistory,
+            skills: opts.skills,
+            modelMode: opts.modelMode,
+            webSearchEnabled: opts.webSearchEnabled,
+            deepHonestMode: opts.deepHonestMode,
+          }),
+        });
+
+      let res: Response;
+      try {
+        res = await doChatFetch();
+        if (res.status >= 500 && !controller.signal.aborted) {
+          await new Promise((r) => setTimeout(r, 450));
+          res = await doChatFetch();
+        }
+      } catch (fetchErr) {
+        if (controller.signal.aborted) throw fetchErr;
+        await new Promise((r) => setTimeout(r, 450));
+        res = await doChatFetch();
+      }
 
       if (!res.ok || !res.body) {
         let serverError = `HTTP ${res.status}`;
