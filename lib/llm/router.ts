@@ -223,12 +223,14 @@ export async function routeChatCompletion(
     const apiKey = provider.getApiKey();
     if (!apiKey) continue;
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const modelsToTry = [provider.defaultModel, ...(provider.fallbackModels ?? [])];
+
+    for (const model of modelsToTry) {
       try {
         const stream = await fetchProviderStream({
           baseUrl: provider.baseUrl,
           apiKey,
-          model: provider.defaultModel,
+          model,
           messages: options.messages,
           maxTokens,
           temperature,
@@ -238,28 +240,26 @@ export async function routeChatCompletion(
         markProviderSuccess(provider.id);
         return {
           provider: provider.id,
-          modelUsed: `${provider.id}/${provider.defaultModel}`,
+          modelUsed: `${provider.id}/${model}`,
           stream,
         };
       } catch (err) {
         lastError = err;
         const status = (err as { status?: number })?.status;
         if (options.signal?.aborted) throw err;
-
-        const isRateLimit = status === 429;
-        const isServerError = typeof status === "number" && status >= 500;
-        if (isRateLimit || isServerError || attempt === 1) {
-          markProviderFailure(provider.id, status, false);
-          logger.warn("llm_provider_failover", {
-            provider: provider.id,
-            status,
-            attempt,
-          });
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        logger.warn("llm_model_failover", {
+          provider: provider.id,
+          model,
+          status,
+        });
       }
     }
+
+    markProviderFailure(
+      provider.id,
+      (lastError as { status?: number })?.status,
+      false
+    );
   }
 
   throw lastError instanceof Error
