@@ -200,7 +200,7 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
     );
 
     try {
-      const priorHistory = (activeConversation?.messages ?? [])
+      const priorHistory = thread
         .filter((m) => (m.role === "user" || m.role === "assistant") && m.id !== parentUserMsg.id && !m.isStreaming)
         .slice(-6)
         .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
