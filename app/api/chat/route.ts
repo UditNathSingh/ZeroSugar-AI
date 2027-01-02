@@ -37,7 +37,7 @@ const requestSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().max(4000),
+        content: z.string().max(12000),
       })
     )
     .max(10)
@@ -206,7 +206,10 @@ export async function POST(req: Request) {
       });
 
       const windowedHistory: WindowMessage[] = [
-        ...(input.history ?? []),
+        ...(input.history ?? []).map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, 4000),
+        })),
         { role: "user", content: input.prompt },
       ];
       const windowedMessages = buildWindowedMessages({
