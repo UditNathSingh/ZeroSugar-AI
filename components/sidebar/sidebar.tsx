@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import {
+  LogIn,
+  LogOut,
   Moon,
   PanelLeftClose,
   Plus,
@@ -14,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Conversation } from "@/lib/types";
 import { ConversationItem } from "@/components/sidebar/conversation-item";
+import { LocalModeToggle } from "@/components/sidebar/local-mode-toggle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +24,10 @@ interface SidebarProps {
   conversations: Conversation[];
   activeId: string | null;
   collapsed: boolean;
+  localOnlyMode: boolean;
+  userEmail: string | null;
+  onToggleLocalOnly: (next: boolean) => void;
+  onSignOut: () => void;
   onToggleCollapse: () => void;
   onNewChat: () => void;
   onSelect: (id: string) => void;
@@ -34,6 +41,10 @@ export function Sidebar({
   conversations,
   activeId,
   collapsed,
+  localOnlyMode,
+  userEmail,
+  onToggleLocalOnly,
+  onSignOut,
   onToggleCollapse,
   onNewChat,
   onSelect,
@@ -149,32 +160,63 @@ export function Sidebar({
       </nav>
 
       <div className="space-y-2 border-t border-border p-2.5">
+        <LocalModeToggle enabled={localOnlyMode} onToggle={onToggleLocalOnly} />
+
         <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-foreground">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground">
               <User className="h-3.5 w-3.5" />
             </span>
-            <div className="leading-tight">
-              <p className="text-xs font-medium text-foreground">Guest Mode</p>
-              <p className="text-[10px] text-muted-foreground">Phase 1 Local</p>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-xs font-medium text-foreground">
+                {userEmail ?? "Guest Mode"}
+              </p>
+              <p className="text-[10px] text-muted-foreground">
+                {localOnlyMode ? "IndexedDB (0B server)" : userEmail ? "Supabase Sync" : "Local Fallback"}
+              </p>
             </div>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() =>
-              setTheme(resolvedTheme === "dark" ? "light" : "dark")
-            }
-            aria-label="Toggle color theme"
-            className="h-7 w-7 text-muted-foreground"
-          >
-            {mounted && resolvedTheme === "dark" ? (
-              <Sun className="h-3.5 w-3.5" />
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                setTheme(resolvedTheme === "dark" ? "light" : "dark")
+              }
+              aria-label="Toggle color theme"
+              className="h-7 w-7 text-muted-foreground"
+            >
+              {mounted && resolvedTheme === "dark" ? (
+                <Sun className="h-3.5 w-3.5" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" />
+              )}
+            </Button>
+
+            {userEmail ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onSignOut}
+                aria-label="Sign out"
+                className="h-7 w-7 text-muted-foreground"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </Button>
             ) : (
-              <Moon className="h-3.5 w-3.5" />
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground"
+              >
+                <Link href="/login" aria-label="Sign in">
+                  <LogIn className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
             )}
-          </Button>
+          </div>
         </div>
 
         <Link
