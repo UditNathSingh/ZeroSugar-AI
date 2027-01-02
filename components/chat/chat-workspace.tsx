@@ -33,6 +33,7 @@ import { Composer } from "@/components/chat/composer";
 import { BlurText } from "@/components/effects/blur-text";
 import { SpotlightCard } from "@/components/effects/spotlight-card";
 import { DotPattern } from "@/components/effects/dot-pattern";
+import { AuroraGlow } from "@/components/effects/aurora-glow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -588,7 +589,12 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
 
       {/* Main chat column */}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {thread.length === 0 && <DotPattern />}
+        {thread.length === 0 && (
+          <>
+            <AuroraGlow />
+            <DotPattern />
+          </>
+        )}
 
         <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between border-b border-border/60 bg-background/80 px-3 backdrop-blur-md">
           <div className="flex items-center gap-2">
@@ -640,25 +646,37 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
               </p>
 
               <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
-                {STARTER_PROMPTS.map((item) => (
-                  <SpotlightCard
+                {STARTER_PROMPTS.map((item, idx) => (
+                  <div
                     key={item.title}
-                    onClick={() =>
-                      handleSend(item.prompt, {
-                        skills: item.skill ? [item.skill] : [],
-                        deepHonest: item.deepHonest,
-                      })
-                    }
+                    style={{ animationDelay: `${idx * 65}ms` }}
+                    className="animate-pop-in transition-transform duration-200 hover:-translate-y-0.5"
                   >
-                    <p className="text-xs font-semibold text-foreground">
-                      {item.title}
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
-                      {item.prompt.replace(/```[\s\S]*?```/g, "[code snippet]")}
-                    </p>
-                  </SpotlightCard>
+                    <SpotlightCard
+                      onClick={() =>
+                        handleSend(item.prompt, {
+                          skills: item.skill ? [item.skill] : [],
+                          deepHonest: item.deepHonest,
+                        })
+                      }
+                    >
+                      <p className="text-xs font-semibold text-foreground">
+                        {item.title}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                        {item.prompt.replace(/```[\s\S]*?```/g, "[code snippet]")}
+                      </p>
+                    </SpotlightCard>
+                  </div>
                 ))}
               </div>
+
+              <p className="mt-6 text-[11px] text-muted-foreground/75 animate-message-in">
+                Crafted by{" "}
+                <span className="font-medium text-foreground">
+                  UditNath Singh
+                </span>
+              </p>
             </div>
           ) : (
             <div
