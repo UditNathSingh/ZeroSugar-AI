@@ -201,9 +201,19 @@ export function ChatWorkspace({ initialChatId }: { initialChatId?: string }) {
 
     try {
       const priorHistory = thread
-        .filter((m) => (m.role === "user" || m.role === "assistant") && m.id !== parentUserMsg.id && !m.isStreaming)
+        .filter(
+          (m) =>
+            (m.role === "user" || m.role === "assistant") &&
+            m.id !== parentUserMsg.id &&
+            !m.isStreaming &&
+            m.content.trim().length > 0 &&
+            !m.content.startsWith("Could not get a response:")
+        )
         .slice(-6)
-        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+        .map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content.slice(0, 4000),
+        }));
 
       const res = await fetch("/api/chat", {
         method: "POST",
