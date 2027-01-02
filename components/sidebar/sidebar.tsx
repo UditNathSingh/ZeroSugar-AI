@@ -10,6 +10,7 @@ import {
   PanelLeftClose,
   Plus,
   Search,
+  Settings,
   Shield,
   Sun,
   User,
@@ -219,13 +220,22 @@ export function Sidebar({
           </div>
         </div>
 
-        <Link
-          href="/privacy"
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <Shield className="h-3 w-3 text-truth" />
-          <span>Privacy • 7d files / 30d chats</span>
-        </Link>
+        <div className="flex items-center justify-between gap-1">
+          <Link
+            href="/settings"
+            className="flex flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Settings className="h-3 w-3" />
+            <span>Settings &amp; BYOK</span>
+          </Link>
+          <Link
+            href="/privacy"
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Shield className="h-3 w-3 text-truth" />
+            <span>Privacy</span>
+          </Link>
+        </div>
       </div>
     </aside>
   );
